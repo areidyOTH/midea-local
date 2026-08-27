@@ -294,17 +294,17 @@ class MideaACDevice(MideaDevice):
         return list(MideaACDevice._swing_modes.keys())
 
     @property
-    def swing_mode(self) -> str | None:
+    def swing_mode(self) -> str:
         """Midea AC device swing mode."""
+        # bool() coercion guarantees a (bool, bool) pair, and _swing_modes
+        # covers all four, so this always matches.
         vertical = bool(self._attributes[DeviceAttributes.swing_vertical])
         horizontal = bool(self._attributes[DeviceAttributes.swing_horizontal])
-        for name, (
-            swing_vertical,
-            swing_horizontal,
-        ) in MideaACDevice._swing_modes.items():
-            if (swing_vertical, swing_horizontal) == (vertical, horizontal):
-                return name
-        return None
+        return next(
+            name
+            for name, pair in MideaACDevice._swing_modes.items()
+            if pair == (vertical, horizontal)
+        )
 
     def set_swing_mode(self, swing_mode: str) -> None:
         """Midea AC device set swing mode."""

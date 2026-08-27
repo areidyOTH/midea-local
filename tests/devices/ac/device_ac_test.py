@@ -1033,6 +1033,11 @@ class TestMideaACDevice:
         self.device._attributes[DeviceAttributes.fan_speed] = fan_speed
         assert self.device.fan_mode == expected_mode
 
+    def test_fan_mode_invalid_type_returns_none(self) -> None:
+        """Test fan_mode returns None for an unexpected attribute type."""
+        self.device._attributes[DeviceAttributes.fan_speed] = "auto"
+        assert self.device.fan_mode is None
+
     def test_fan_modes(self) -> None:
         """Test fan_modes lists every named speed."""
         assert self.device.fan_modes == [
