@@ -1015,3 +1015,70 @@ class TestMideaACDevice:
     def test_invalid_customize_format(self) -> None:
         """Test invalid customize format."""
         self.device.set_customize("{")
+
+    @pytest.mark.parametrize(
+        ("fan_speed", "expected_mode"),
+        [
+            (102, "auto"),
+            (100, "full"),
+            (80, "high"),
+            (60, "medium"),
+            (40, "low"),
+            (20, "silent"),
+            (0, "silent"),
+        ],
+    )
+    def test_fan_mode(self, fan_speed: int, expected_mode: str) -> None:
+        """Test fan_mode is derived from fan_speed via thresholds."""
+        self.device._attributes[DeviceAttributes.fan_speed] = fan_speed
+        assert self.device.fan_mode == expected_mode
+
+    def test_fan_modes(self) -> None:
+        """Test fan_modes lists every named speed."""
+        assert self.device.fan_modes == [
+            "silent",
+            "low",
+            "medium",
+            "high",
+            "full",
+            "auto",
+        ]
+
+    def test_set_fan_mode(self) -> None:
+        """Test set_fan_mode writes the matching fan_speed set-point."""
+        with patch.object(self.device, "build_send") as mock_build_send:
+            self.device.set_fan_mode("high")
+            message = mock_build_send.call_args[0][0]
+            assert message.fan_speed == 80
+
+    @pytest.mark.parametrize(
+        ("swing_vertical", "swing_horizontal", "expected_mode"),
+        [
+            (False, False, "off"),
+            (True, False, "vertical"),
+            (False, True, "horizontal"),
+            (True, True, "both"),
+        ],
+    )
+    def test_swing_mode(
+        self,
+        swing_vertical: bool,
+        swing_horizontal: bool,
+        expected_mode: str,
+    ) -> None:
+        """Test swing_mode is derived from the vertical/horizontal flags."""
+        self.device._attributes[DeviceAttributes.swing_vertical] = swing_vertical
+        self.device._attributes[DeviceAttributes.swing_horizontal] = swing_horizontal
+        assert self.device.swing_mode == expected_mode
+
+    def test_swing_modes(self) -> None:
+        """Test swing_modes lists every combination."""
+        assert self.device.swing_modes == ["off", "vertical", "horizontal", "both"]
+
+    def test_set_swing_mode(self) -> None:
+        """Test set_swing_mode maps a mode name to the vertical/horizontal flags."""
+        with patch.object(self.device, "build_send") as mock_build_send:
+            self.device.set_swing_mode("both")
+            message = mock_build_send.call_args[0][0]
+            assert message.swing_vertical is True
+            assert message.swing_horizontal is True

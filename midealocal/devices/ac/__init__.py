@@ -229,6 +229,91 @@ class MideaACDevice(MideaDevice):
         100: "100",
     }
 
+    # Generic HVAC mode names, ordered to match the protocol's mode index.
+    hvac_modes: ClassVar[list[str]] = [
+        "off",
+        "auto",
+        "cool",
+        "dry",
+        "heat",
+        "fan_only",
+    ]
+
+    # fan_speed is reported as a 0-127 percentage-like value; a device only
+    # ever commands one of these six set-points, but reported values are
+    # bucketed by threshold to tolerate slightly-off readings from hardware.
+    _fan_speed_thresholds: ClassVar[tuple[tuple[int, str], ...]] = (
+        (100, "auto"),
+        (80, "full"),
+        (60, "high"),
+        (40, "medium"),
+        (20, "low"),
+    )
+    _fan_speed_values: ClassVar[dict[str, int]] = {
+        "silent": 20,
+        "low": 40,
+        "medium": 60,
+        "high": 80,
+        "full": 100,
+        "auto": 102,
+    }
+
+    _swing_modes: ClassVar[dict[str, tuple[bool, bool]]] = {
+        "off": (False, False),
+        "vertical": (True, False),
+        "horizontal": (False, True),
+        "both": (True, True),
+    }
+
+    @property
+    def fan_modes(self) -> list[str]:
+        """Midea AC device fan modes."""
+        return list(MideaACDevice._fan_speed_values.keys())
+
+    @property
+    def fan_mode(self) -> str | None:
+        """Midea AC device fan mode."""
+        fan_speed = self._attributes[DeviceAttributes.fan_speed]
+        if not isinstance(fan_speed, int):
+            return None
+        for threshold, name in MideaACDevice._fan_speed_thresholds:
+            if fan_speed > threshold:
+                return name
+        return "silent"
+
+    def set_fan_mode(self, fan_mode: str) -> None:
+        """Midea AC device set fan mode."""
+        self.set_attribute(
+            attr=DeviceAttributes.fan_speed,
+            value=MideaACDevice._fan_speed_values[fan_mode],
+        )
+
+    @property
+    def swing_modes(self) -> list[str]:
+        """Midea AC device swing modes."""
+        return list(MideaACDevice._swing_modes.keys())
+
+    @property
+    def swing_mode(self) -> str | None:
+        """Midea AC device swing mode."""
+        vertical = bool(self._attributes[DeviceAttributes.swing_vertical])
+        horizontal = bool(self._attributes[DeviceAttributes.swing_horizontal])
+        for name, (
+            swing_vertical,
+            swing_horizontal,
+        ) in MideaACDevice._swing_modes.items():
+            if (swing_vertical, swing_horizontal) == (vertical, horizontal):
+                return name
+        return None
+
+    def set_swing_mode(self, swing_mode: str) -> None:
+        """Midea AC device set swing mode."""
+        swing_vertical, swing_horizontal = MideaACDevice._swing_modes.get(
+            swing_mode,
+            (False, False),
+        )
+        self.set_swing(swing_vertical=swing_vertical, swing_horizontal=swing_horizontal)
+
     def __init__(
         self,
         *,
