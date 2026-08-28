@@ -2,7 +2,7 @@
 
 import logging
 from collections.abc import Callable, Mapping
-from enum import IntEnum
+from enum import IntEnum, StrEnum
 from types import MappingProxyType
 
 from midealocal.const import MAX_BYTE_VALUE, DeviceType
@@ -134,6 +134,20 @@ class ACFanSpeed(IntEnum):
     HIGH = 80
     FULL = 100
     AUTO = 102
+
+
+class ACSwingMode(StrEnum):
+    """AC swing mode names.
+
+    A StrEnum (not IntEnum, unlike ACFanSpeed): its members compare equal to
+    plain strings, which is required since Home Assistant's climate contract
+    checks membership with bare strings (e.g. "off" in device.swing_modes).
+    """
+
+    OFF = "off"
+    VERTICAL = "vertical"
+    HORIZONTAL = "horizontal"
+    BOTH = "both"
 
 
 class PowerFormats(IntEnum):

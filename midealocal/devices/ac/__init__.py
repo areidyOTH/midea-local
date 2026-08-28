@@ -13,6 +13,7 @@ from midealocal.message import ListTypes
 
 from .message import (
     ACFanSpeed,
+    ACSwingMode,
     MessageACResponse,
     MessageCapabilitiesAdditionalQuery,
     MessageCapabilitiesQuery,
@@ -231,7 +232,7 @@ class MideaACDevice(MideaDevice):
     }
 
     # Generic HVAC mode names, ordered to match the protocol's mode index.
-    hvac_modes: ClassVar[list[str]] = [
+    _hvac_modes: ClassVar[list[str]] = [
         "off",
         "auto",
         "cool",
@@ -239,6 +240,11 @@ class MideaACDevice(MideaDevice):
         "heat",
         "fan_only",
     ]
+
+    @property
+    def hvac_modes(self) -> list[str]:
+        """Midea AC device HVAC modes."""
+        return MideaACDevice._hvac_modes
 
     # Bucket boundaries for the get-side threshold scan: each pair is the
     # next-lower set-point's value paired with the bucket name above it.
@@ -250,12 +256,38 @@ class MideaACDevice(MideaDevice):
         (ACFanSpeed.SILENT, ACFanSpeed.LOW.name.lower()),
     )
 
-    _swing_modes: ClassVar[dict[str, tuple[bool, bool]]] = {
-        "off": (False, False),
-        "vertical": (True, False),
-        "horizontal": (False, True),
-        "both": (True, True),
+    _swing_modes: ClassVar[dict[ACSwingMode, tuple[bool, bool]]] = {
+        ACSwingMode.OFF: (False, False),
+        ACSwingMode.VERTICAL: (True, False),
+        ACSwingMode.HORIZONTAL: (False, True),
+        ACSwingMode.BOTH: (True, True),
     }
+
+    @property
+    def hvac_mode(self) -> str | None:
+        """Midea AC device HVAC mode."""
+        power = self._attributes[DeviceAttributes.power]
+        if not isinstance(power, bool):
+            return None
+        if not power:
+            return "off"
+        mode = self._attributes[DeviceAttributes.mode]
+        if isinstance(mode, int) and 1 <= mode < len(self.hvac_modes):
+            return self.hvac_modes[mode]
+        return None
+
+    def set_hvac_mode(self, hvac_mode: str) -> None:
+        """Midea AC device set HVAC mode."""
+        if hvac_mode == "off":
+            self.set_attribute(attr=DeviceAttributes.power, value=False)
+            return
+        if hvac_mode not in self.hvac_modes:
+            msg = f"[ac] Unsupported hvac mode: {hvac_mode}"
+            raise ValueError(msg)
+        self.set_attribute(
+            attr=DeviceAttributes.mode,
+            value=self.hvac_modes.index(hvac_mode),
+        )
 
     @property
     def fan_modes(self) -> list[str]:
@@ -283,7 +315,7 @@ class MideaACDevice(MideaDevice):
         self.set_attribute(attr=DeviceAttributes.fan_speed, value=int(value))
 
     @property
-    def swing_modes(self) -> list[str] | None:
+    def swing_modes(self) -> list[ACSwingMode] | None:
         """Midea AC device swing modes.
 
         The BB subprotocol (MessageSubProtocolSet) has no swing fields at
@@ -294,7 +326,7 @@ class MideaACDevice(MideaDevice):
         return list(MideaACDevice._swing_modes.keys())
 
     @property
-    def swing_mode(self) -> str | None:
+    def swing_mode(self) -> ACSwingMode | None:
         """Midea AC device swing mode."""
         if self._used_subprotocol:
             return None
@@ -310,10 +342,14 @@ class MideaACDevice(MideaDevice):
 
     def set_swing_mode(self, swing_mode: str) -> None:
         """Midea AC device set swing mode."""
-        if self._used_subprotocol or swing_mode not in MideaACDevice._swing_modes:
+        try:
+            mode = ACSwingMode(swing_mode)
+        except ValueError:
+            mode = None
+        if mode is None or self._used_subprotocol:
             msg = f"[ac] Unsupported swing mode: {swing_mode}"
             raise ValueError(msg)
-        swing_vertical, swing_horizontal = MideaACDevice._swing_modes[swing_mode]
+        swing_vertical, swing_horizontal = MideaACDevice._swing_modes[mode]
         self.set_swing(swing_vertical=swing_vertical, swing_horizontal=swing_horizontal)
 
     def __init__(
