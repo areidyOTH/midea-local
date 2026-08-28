@@ -1056,6 +1056,15 @@ class TestMideaACDevice:
             message = mock_build_send.call_args[0][0]
             assert message.fan_speed == 80
 
+    def test_set_fan_mode_unsupported_value_raises(self) -> None:
+        """Test set_fan_mode raises for a mode not in ACFanSpeed."""
+        with (
+            patch.object(self.device, "build_send") as mock_build_send,
+            pytest.raises(ValueError, match="Unsupported fan mode"),
+        ):
+            self.device.set_fan_mode("not_a_real_mode")
+        mock_build_send.assert_not_called()
+
     @pytest.mark.parametrize(
         ("swing_vertical", "swing_horizontal", "expected_mode"),
         [
@@ -1087,3 +1096,28 @@ class TestMideaACDevice:
             message = mock_build_send.call_args[0][0]
             assert message.swing_vertical is True
             assert message.swing_horizontal is True
+
+    def test_set_swing_mode_unsupported_value_raises(self) -> None:
+        """Test set_swing_mode raises for a mode not in _swing_modes."""
+        with (
+            patch.object(self.device, "build_send") as mock_build_send,
+            pytest.raises(ValueError, match="Unsupported swing mode"),
+        ):
+            self.device.set_swing_mode("not_a_real_mode")
+        mock_build_send.assert_not_called()
+
+    def test_swing_unsupported_on_bb_subprotocol(self) -> None:
+        """Test swing is not advertised or settable on BB subprotocol devices.
+
+        MessageSubProtocolSet has no swing fields at all, so set_swing would
+        silently do nothing; swing must be withheld instead.
+        """
+        self.device._used_subprotocol = True
+        assert self.device.swing_modes is None
+        assert self.device.swing_mode is None
+        with (
+            patch.object(self.device, "build_send") as mock_build_send,
+            pytest.raises(ValueError, match="Unsupported swing mode"),
+        ):
+            self.device.set_swing_mode("both")
+        mock_build_send.assert_not_called()

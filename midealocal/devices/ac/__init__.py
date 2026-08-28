@@ -12,6 +12,7 @@ from midealocal.device import SKIP_ATTRIBUTE, MideaDevice, MideaDeviceInitKwargs
 from midealocal.message import ListTypes
 
 from .message import (
+    ACFanSpeed,
     MessageACResponse,
     MessageCapabilitiesAdditionalQuery,
     MessageCapabilitiesQuery,
@@ -239,24 +240,15 @@ class MideaACDevice(MideaDevice):
         "fan_only",
     ]
 
-    # fan_speed is reported as a 0-127 percentage-like value; a device only
-    # ever commands one of these six set-points, but reported values are
-    # bucketed by threshold to tolerate slightly-off readings from hardware.
+    # Bucket boundaries for the get-side threshold scan: each pair is the
+    # next-lower set-point's value paired with the bucket name above it.
     _fan_speed_thresholds: ClassVar[tuple[tuple[int, str], ...]] = (
-        (100, "auto"),
-        (80, "full"),
-        (60, "high"),
-        (40, "medium"),
-        (20, "low"),
+        (ACFanSpeed.FULL, ACFanSpeed.AUTO.name.lower()),
+        (ACFanSpeed.HIGH, ACFanSpeed.FULL.name.lower()),
+        (ACFanSpeed.MEDIUM, ACFanSpeed.HIGH.name.lower()),
+        (ACFanSpeed.LOW, ACFanSpeed.MEDIUM.name.lower()),
+        (ACFanSpeed.SILENT, ACFanSpeed.LOW.name.lower()),
     )
-    _fan_speed_values: ClassVar[dict[str, int]] = {
-        "silent": 20,
-        "low": 40,
-        "medium": 60,
-        "high": 80,
-        "full": 100,
-        "auto": 102,
-    }
 
     _swing_modes: ClassVar[dict[str, tuple[bool, bool]]] = {
         "off": (False, False),
@@ -268,7 +260,7 @@ class MideaACDevice(MideaDevice):
     @property
     def fan_modes(self) -> list[str]:
         """Midea AC device fan modes."""
-        return list(MideaACDevice._fan_speed_values.keys())
+        return [member.name.lower() for member in ACFanSpeed]
 
     @property
     def fan_mode(self) -> str | None:
@@ -279,23 +271,33 @@ class MideaACDevice(MideaDevice):
         for threshold, name in MideaACDevice._fan_speed_thresholds:
             if fan_speed > threshold:
                 return name
-        return "silent"
+        return ACFanSpeed.SILENT.name.lower()
 
     def set_fan_mode(self, fan_mode: str) -> None:
         """Midea AC device set fan mode."""
-        self.set_attribute(
-            attr=DeviceAttributes.fan_speed,
-            value=MideaACDevice._fan_speed_values[fan_mode],
-        )
+        try:
+            value = ACFanSpeed[fan_mode.upper()]
+        except KeyError as err:
+            msg = f"[ac] Unsupported fan mode: {fan_mode}"
+            raise ValueError(msg) from err
+        self.set_attribute(attr=DeviceAttributes.fan_speed, value=int(value))
 
     @property
-    def swing_modes(self) -> list[str]:
-        """Midea AC device swing modes."""
+    def swing_modes(self) -> list[str] | None:
+        """Midea AC device swing modes.
+
+        The BB subprotocol (MessageSubProtocolSet) has no swing fields at
+        all, so swing is not advertised for devices using it.
+        """
+        if self._used_subprotocol:
+            return None
         return list(MideaACDevice._swing_modes.keys())
 
     @property
-    def swing_mode(self) -> str:
+    def swing_mode(self) -> str | None:
         """Midea AC device swing mode."""
+        if self._used_subprotocol:
+            return None
         # bool() coercion guarantees a (bool, bool) pair, and _swing_modes
         # covers all four, so this always matches.
         vertical = bool(self._attributes[DeviceAttributes.swing_vertical])
@@ -308,10 +310,10 @@ class MideaACDevice(MideaDevice):
 
     def set_swing_mode(self, swing_mode: str) -> None:
         """Midea AC device set swing mode."""
-        swing_vertical, swing_horizontal = MideaACDevice._swing_modes.get(
-            swing_mode,
-            (False, False),
-        )
+        if self._used_subprotocol or swing_mode not in MideaACDevice._swing_modes:
+            msg = f"[ac] Unsupported swing mode: {swing_mode}"
+            raise ValueError(msg)
+        swing_vertical, swing_horizontal = MideaACDevice._swing_modes[swing_mode]
         self.set_swing(swing_vertical=swing_vertical, swing_horizontal=swing_horizontal)
 
     def __init__(

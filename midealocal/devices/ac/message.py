@@ -119,6 +119,23 @@ B5_DISPLAY_VALUES = frozenset({1, 2, 100})
 B5_ELECTRICITY_UNSUPPORTED_VALUE = 0  # 0 = unsupported; nonzero = rate level count
 
 
+class ACFanSpeed(IntEnum):
+    """AC fan speed set-points.
+
+    fan_speed is reported as a 0-127 percentage-like value; a device only
+    ever commands one of these six set-points, but reported values are
+    bucketed by threshold (against the next-lower set-point) to tolerate
+    slightly-off readings from hardware.
+    """
+
+    SILENT = 20
+    LOW = 40
+    MEDIUM = 60
+    HIGH = 80
+    FULL = 100
+    AUTO = 102
+
+
 class PowerFormats(IntEnum):
     """AC Power/Energy analysis formats."""
 
